@@ -3,12 +3,12 @@
 # Help command
 HELP_TITLE = "パチンコボット コマンド一覧"
 HELP_DESCRIPTION = "パチンコの記録を管理するコマンドです。"
-HELP_RECORD = "`/pachi amount:10k` - 金額を記録します（例: 10k, -5.5k, 1m）"
-HELP_MY = "`/pachi-my` - 自分の現在の合計を表示します"
-HELP_SCOREBOARD = "`/pachi-scoreboard` - スコアボード（上位10名）を表示します"
-HELP_HISTORY = "`/pachi-history count:5` - 自分の記録履歴を表示します（デフォルト: 5件）"
-HELP_UNDO = "`/pachi-undo` - 最後の記録を取り消します"
-HELP_RESET = "`/pachi-reset target:@user` - 管理者: ユーザーの記録をリセットします"
+HELP_RECORD = "`/pachi 10k` - 金額を記録します（例: 10k, -5.5k, 1m）"
+HELP_MY = "`/pachi my` - 自分の現在の合計を表示します"
+HELP_SCOREBOARD = "`/pachi scoreboard` - スコアボード（上位10名）を表示します"
+HELP_HISTORY = "`/pachi history [n]` - 自分の記録履歴を表示します（デフォルト: 5件）"
+HELP_UNDO = "`/pachi undo` - 最後の記録を取り消します"
+HELP_RESET = "`/pachi reset [@user]` - 管理者: ユーザーの記録をリセットします"
 HELP_EXPORT = "`/pachi export` - 自分の全記録をDMで送信します"
 HELP_INFO = "`/pachi info` - サーバーIDとチャンネルIDを表示します（設定用）"
 

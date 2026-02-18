@@ -4,15 +4,14 @@ Discord用のパチンコ記録ボットです。ユーザーの勝敗を記録�
 
 ## 機能
 
-- **記録**: `/pachi record v:10k` - 金額を記録（単位対応: k, m）
+- **記録**: `/pachi 10k` - 金額を記録（単位対応: k, m）
 - **自分の合計**: `/pachi my` - 現在の合計を表示
 - **スコアボード**: `/pachi scoreboard` - 上位10名を表示
-- **履歴**: `/pachi history [n]` - 記録履歴を表示（デフォルト: 5件）
+- **履歴**: `/pachi history` - 記録履歴を表示（デフォルト: 5件）
 - **取り消し**: `/pachi undo` - 最後の記録を取り消し
-- **リセット**: `/pachi reset [@user]` - 管理者: ユーザーの記録をリセット
 - **エクスポート**: `/pachi export` - 全記録をDMで送信
 - **情報**: `/pachi info` - サーバーIDとチャンネルIDを表示（設定用）
-- **ヘルプ**: `/pachi help` - コマンド一覧を表示
+- **ヘルプ**: `/pachi help` または `/pachi` - コマンド一覧を表示
 
 ## クイックスタート
 
@@ -122,7 +121,7 @@ docker run -d --name pachi-bot --env-file .env -v $(pwd)/data:/app/data pachi-bo
 
 **プラスの記録**:
 ```
-/pachi record v:10k
+/pachi 10k
 ```
 **ボットの応答**:
 ```
@@ -131,7 +130,7 @@ docker run -d --name pachi-bot --env-file .env -v $(pwd)/data:/app/data pachi-bo
 
 **マイナスの記録**:
 ```
-/pachi record v:-5.5k
+/pachi -5.5k
 ```
 **ボットの応答**:
 ```
@@ -140,7 +139,7 @@ docker run -d --name pachi-bot --env-file .env -v $(pwd)/data:/app/data pachi-bo
 
 **大きな金額**:
 ```
-/pachi record v:1m
+/pachi 1m
 ```
 **ボットの応答**:
 ```
@@ -261,30 +260,6 @@ PACHI_CHANNEL_ID=987654321098765432
 ```
 **ボットの応答**: 全コマンドの一覧と説明がEmbed形式で表示されます。
 
-#### 9. 管理者: ユーザーの記録をリセット
-
-**自分の記録をリセット**:
-```
-/pachi reset
-```
-**ボットの応答**:
-```
-自分の記録をリセットしました。
-```
-
-**他のユーザーの記録をリセット**:
-```
-/pachi reset user:@username
-```
-**ボットの応答**:
-```
-usernameの記録をリセットしました。
-```
-
-**権限がない場合**:
-```
-このコマンドは管理者のみ使用できます。
-```
 
 ### 単位の指定
 
@@ -300,33 +275,33 @@ usernameの記録をリセットしました。
 | `-2000` | -2,000円 | マイナス記号 |
 
 **使用例**:
-- `/pachi record v:10k` → 10,000円を記録
-- `/pachi record v:-3.5k` → -3,500円を記録
-- `/pachi record v:2m` → 2,000,000円を記録
-- `/pachi record v:500` → 500円を記録
+- `/pachi 10k` → 10,000円を記録
+- `/pachi -3.5k` → -3,500円を記録
+- `/pachi 2m` → 2,000,000円を記録
+- `/pachi 500` → 500円を記録
 
 ### 使用シナリオ例
 
 #### シナリオ1: 初めての記録
 
-1. `/pachi record v:10k` → 10,000円を記録
+1. `/pachi 10k` → 10,000円を記録
 2. `/pachi my` → 合計を確認
 3. `/pachi history` → 履歴を確認
 
 #### シナリオ2: 複数の記録と確認
 
-1. `/pachi record v:5k` → +5,000円
-2. `/pachi record v:-2k` → -2,000円
-3. `/pachi record v:15k` → +15,000円
+1. `/pachi 5k` → +5,000円
+2. `/pachi -2k` → -2,000円
+3. `/pachi 15k` → +15,000円
 4. `/pachi my` → 現在の合計: 18,000円
 5. `/pachi scoreboard` → スコアボードで自分の順位を確認
 
 #### シナリオ3: 間違いを修正
 
-1. `/pachi record v:10k` → 10,000円を記録
-2. `/pachi record v:5k` → 5,000円を記録（間違いに気づく）
+1. `/pachi 10k` → 10,000円を記録
+2. `/pachi 5k` → 5,000円を記録（間違いに気づく）
 3. `/pachi undo` → 最後の記録を取り消し
-4. `/pachi record v:-3k` → 正しい金額を記録
+4. `/pachi -3k` → 正しい金額を記録
 
 #### シナリオ4: 月次レポートの作成
 
@@ -361,6 +336,11 @@ usernameの記録をリセットしました。
 `.env`で`PACHI_CHANNEL_ID`を設定すると、コマンドはそのチャンネルでのみ動作します。他のチャンネルで使用すると警告メッセージが表示されます。
 
 **例外**: `/pachi info`コマンドは制限をバイパスして、どのチャンネルでも使用できます。
+
+**コマンド形式**:
+- 記録: `/pachi 10k` または `/pachi -5k`（金額を直接指定）
+- その他: `/pachi my`, `/pachi scoreboard`, `/pachi history`, `/pachi undo`, `/pachi export`, `/pachi info`, `/pachi help`
+- パラメータなし: `/pachi` だけを実行するとヘルプが表示されます
 
 ### ベストプラクティス
 

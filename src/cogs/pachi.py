@@ -9,7 +9,7 @@ from src.utils import messages
 from src.utils.units import parse_amount
 
 
-class PachiCog(commands.GroupCog, name="pachi"):
+class PachiCog(commands.Cog):
     """Pachinko recording commands."""
 
     def __init__(self, bot: discord.Client, store: JSONStore):
@@ -20,7 +20,6 @@ class PachiCog(commands.GroupCog, name="pachi"):
             bot: Discord bot client
             store: JSON storage instance
         """
-        super().__init__()
         self.bot = bot
         self.store = store
 
@@ -66,15 +65,65 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         return ""
 
-    @app_commands.command(name="help", description="コマンド一覧を表示します")
-    async def help_command(self, interaction: discord.Interaction):
-        """Show help message."""
+    @app_commands.command(name="pachi", description="パチンコ記録コマンド")
+    async def pachi(
+        self, interaction: discord.Interaction, a: str = None
+    ):
+        """
+        Main pachinko command.
+        Usage: /pachi 10k (record), /pachi my, /pachi scoreboard, etc.
+        """
         if not self._check_channel(interaction):
             await interaction.response.send_message(
                 messages.WRONG_CHANNEL, ephemeral=True
             )
             return
 
+        # If no command provided, show help
+        if a is None:
+            await self._show_help(interaction)
+            return
+
+        command_lower = a.strip().lower()
+
+        # Parse command
+        if command_lower in ["help", "h"]:
+            await self._show_help(interaction)
+        elif command_lower in ["my", "m"]:
+            await self._my_total(interaction)
+        elif command_lower in ["scoreboard", "sb", "board"]:
+            await self._scoreboard(interaction)
+        elif command_lower.startswith("history") or command_lower.startswith("hist"):
+            # Parse history command with optional number: "history 10" or "history"
+            parts = command_lower.split()
+            n = 5  # default
+            if len(parts) > 1:
+                try:
+                    n = int(parts[1])
+                    if n < 1 or n > 50:
+                        n = 5
+                except ValueError:
+                    n = 5
+            await self._history(interaction, n)
+        elif command_lower in ["undo", "u"]:
+            await self._undo(interaction)
+        elif command_lower in ["export", "e", "exp"]:
+            await self._export(interaction)
+        elif command_lower in ["info", "i"]:
+            await self._info(interaction)
+        else:
+            # Try to parse as amount (record command)
+            parsed_amount = parse_amount(a)
+            if parsed_amount is not None:
+                await self._record(interaction, parsed_amount)
+            else:
+                await interaction.response.send_message(
+                    messages.INVALID_AMOUNT + "\n使用可能なコマンド: my, scoreboard, history, undo, export, info, help",
+                    ephemeral=True
+                )
+
+    async def _show_help(self, interaction: discord.Interaction):
+        """Show help message."""
         embed = discord.Embed(
             title=messages.HELP_TITLE,
             description=messages.HELP_DESCRIPTION,
@@ -100,25 +149,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @app_commands.command(name="record", description="金額を記録します")
-    async def record(
-        self, interaction: discord.Interaction, amount: str
-    ):
+    async def _record(self, interaction: discord.Interaction, parsed_amount: int):
         """Record a pachinko amount."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
-        # Parse amount
-        parsed_amount = parse_amount(amount)
-        if parsed_amount is None:
-            await interaction.response.send_message(
-                messages.INVALID_AMOUNT, ephemeral=True
-            )
-            return
-
         if parsed_amount == 0:
             await interaction.response.send_message(
                 messages.ZERO_AMOUNT, ephemeral=True
@@ -153,15 +185,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(response)
 
-    @app_commands.command(name="my", description="自分の現在の合計を表示します")
-    async def my_total(self, interaction: discord.Interaction):
+    async def _my_total(self, interaction: discord.Interaction):
         """Show user's current total."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
@@ -174,15 +199,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(response, ephemeral=True)
 
-    @app_commands.command(name="scoreboard", description="スコアボードを表示します")
-    async def scoreboard(self, interaction: discord.Interaction):
+    async def _scoreboard(self, interaction: discord.Interaction):
         """Show leaderboard."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
         guild_id = str(interaction.guild_id)
         leaderboard = self.store.get_leaderboard(guild_id, limit=10)
 
@@ -207,22 +225,12 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="history", description="記録履歴を表示します")
-    async def history(self, interaction: discord.Interaction, count: int = 5):
+    async def _history(self, interaction: discord.Interaction, n: int = 5):
         """Show user's entry history."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
-        if count < 1 or count > 50:
-            count = 5  # Limit to reasonable range
-
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
-        entries = self.store.get_entries(guild_id, user_id, last_n=count)
+        entries = self.store.get_entries(guild_id, user_id, last_n=n)
         total = self.store.get_user_total(guild_id, user_id)
 
         if not entries:
@@ -250,15 +258,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(response, ephemeral=True)
 
-    @app_commands.command(name="undo", description="最後の記録を取り消します")
-    async def undo(self, interaction: discord.Interaction):
+    async def _undo(self, interaction: discord.Interaction):
         """Undo last entry."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
@@ -271,17 +272,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(response, ephemeral=True)
 
-    @app_commands.command(name="reset", description="記録をリセットします（管理者のみ）")
-    async def reset(
-        self, interaction: discord.Interaction, target: discord.Member = None
-    ):
+    async def _reset(self, interaction: discord.Interaction, user: discord.Member = None):
         """Reset user's timeline (admin only)."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
         # Check permissions
         if not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message(
@@ -290,7 +282,7 @@ class PachiCog(commands.GroupCog, name="pachi"):
             return
 
         guild_id = str(interaction.guild_id)
-        target_user = target or interaction.user
+        target_user = user or interaction.user
         user_id = str(target_user.id)
         display_name = target_user.display_name
 
@@ -303,15 +295,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
 
         await interaction.response.send_message(response)
 
-    @app_commands.command(name="export", description="記録をDMで送信します")
-    async def export(self, interaction: discord.Interaction):
+    async def _export(self, interaction: discord.Interaction):
         """Export user's timeline to DM."""
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
@@ -347,10 +332,8 @@ class PachiCog(commands.GroupCog, name="pachi"):
                 messages.EXPORT_ERROR, ephemeral=True
             )
 
-    @app_commands.command(name="info", description="サーバーIDとチャンネルIDを表示します")
-    async def info(self, interaction: discord.Interaction):
+    async def _info(self, interaction: discord.Interaction):
         """Show guild ID and channel ID for configuration."""
-        # Don't check channel restriction for info command - it's useful to know IDs
         guild_id = interaction.guild_id
         channel_id = interaction.channel_id
 
@@ -391,62 +374,4 @@ async def setup(bot: discord.Client, store: JSONStore):
         bot: Discord bot client
         store: JSON storage instance
     """
-    cog = PachiCog(bot, store)
-    await bot.add_cog(cog)
-    
-    # Register direct /pachi command for /pachi 10k syntax
-    # Note: Discord doesn't allow both a command and group with same name,
-    # so we'll register it separately and it will override the group for recording
-    @app_commands.command(name="pachi", description="金額を記録します")
-    async def pachi_direct(interaction: discord.Interaction, amount: str):
-        """Direct /pachi command: /pachi 10k"""
-        if not cog._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
-        # Parse amount
-        parsed_amount = parse_amount(amount)
-        if parsed_amount is None:
-            await interaction.response.send_message(
-                messages.INVALID_AMOUNT, ephemeral=True
-            )
-            return
-
-        if parsed_amount == 0:
-            await interaction.response.send_message(
-                messages.ZERO_AMOUNT, ephemeral=True
-            )
-            return
-
-        guild_id = str(interaction.guild_id)
-        user_id = str(interaction.user.id)
-        display_name = interaction.user.display_name
-
-        # Get previous total for milestone check
-        previous_total = store.get_user_total(guild_id, user_id)
-
-        # Add entry
-        store.add_entry(guild_id, user_id, parsed_amount, display_name)
-
-        # Get new total
-        new_total = store.get_user_total(guild_id, user_id)
-
-        # Format response
-        sign, formatted_amount = messages.format_amount_with_sign(parsed_amount)
-        response = messages.RECORDED.format(
-            amount_sign=sign,
-            amount=abs(parsed_amount),
-            total=new_total,
-        )
-
-        # Check milestones
-        milestone_msg = cog._check_milestone(previous_total, new_total)
-        if milestone_msg:
-            response += f"\n{milestone_msg}"
-
-        await interaction.response.send_message(response)
-    
-    # Add the direct command to the tree
-    bot.tree.add_command(pachi_direct)
+    await bot.add_cog(PachiCog(bot, store))
