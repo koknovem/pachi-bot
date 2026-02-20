@@ -1,4 +1,5 @@
 """Pachinko command cog."""
+import time
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -6,13 +7,14 @@ from discord.ext import commands
 from src.config.settings import settings
 from src.storage.json_store import JSONStore
 from src.utils import messages
+from src.utils.logger import logger
 from src.utils.units import parse_amount
 
 
 class PachiCog(commands.Cog):
     """Pachinko recording commands."""
 
-    def __init__(self, bot: discord.Client, store: JSONStore):
+    def __init__(self, bot: commands.Bot, store: JSONStore):
         """
         Initialize the cog.
 
@@ -66,6 +68,7 @@ class PachiCog(commands.Cog):
         return ""
 
     @app_commands.command(name="pachi", description="パチンコ記録コマンド")
+    @app_commands.describe(a="金額またはコマンド（例: 10k, my, scoreboard）")
     async def pachi(
         self, interaction: discord.Interaction, a: str = None
     ):
@@ -73,57 +76,130 @@ class PachiCog(commands.Cog):
         Main pachinko command.
         Usage: /pachi 10k (record), /pachi my, /pachi scoreboard, etc.
         """
-        if not self._check_channel(interaction):
-            await interaction.response.send_message(
-                messages.WRONG_CHANNEL, ephemeral=True
-            )
-            return
-
-        # If no command provided, show help
-        if a is None:
-            await self._show_help(interaction)
-            return
-
-        command_lower = a.strip().lower()
-
-        # Parse command
-        if command_lower in ["help", "h"]:
-            await self._show_help(interaction)
-        elif command_lower in ["my", "m"]:
-            await self._my_total(interaction)
-        elif command_lower in ["scoreboard", "sb", "board"]:
-            await self._scoreboard(interaction)
-        elif command_lower.startswith("history") or command_lower.startswith("hist"):
-            # Parse history command with optional number: "history 10" or "history"
-            parts = command_lower.split()
-            n = 5  # default
-            if len(parts) > 1:
-                try:
-                    n = int(parts[1])
-                    if n < 1 or n > 50:
-                        n = 5
-                except ValueError:
-                    n = 5
-            await self._history(interaction, n)
-        elif command_lower in ["undo", "u"]:
-            await self._undo(interaction)
-        elif command_lower in ["export", "e", "exp"]:
-            await self._export(interaction)
-        elif command_lower in ["info", "i"]:
-            await self._info(interaction)
-        else:
-            # Try to parse as amount (record command)
-            parsed_amount = parse_amount(a)
-            if parsed_amount is not None:
-                await self._record(interaction, parsed_amount)
-            else:
+        start_time = time.time()
+        logger.info(
+            "[TIMING] Received /pachi command",
+            user=str(interaction.user),
+            user_id=interaction.user.id,
+            arg=a,
+            guild_id=interaction.guild_id,
+            channel_id=interaction.channel_id,
+            elapsed=0.0,
+        )
+        
+        try:
+            elapsed = time.time() - start_time
+            logger.info(f"[TIMING] After initial log | elapsed={elapsed:.3f}s")
+            
+            if not self._check_channel(interaction):
+                elapsed = time.time() - start_time
+                logger.info(f"[TIMING] Channel check failed | elapsed={elapsed:.3f}s")
                 await interaction.response.send_message(
-                    messages.INVALID_AMOUNT + "\n使用可能なコマンド: my, scoreboard, history, undo, export, info, help",
-                    ephemeral=True
+                    messages.WRONG_CHANNEL, ephemeral=True
+                )
+                elapsed = time.time() - start_time
+                logger.info(f"[TIMING] Sent wrong channel message | elapsed={elapsed:.3f}s")
+                return
+
+            # If no command provided, show help
+            if a is None:
+                elapsed = time.time() - start_time
+                logger.info(f"[TIMING] No arg provided, showing help | elapsed={elapsed:.3f}s")
+                await self._show_help(interaction)
+                elapsed = time.time() - start_time
+                logger.info(f"[TIMING] Help shown | elapsed={elapsed:.3f}s")
+                return
+
+            command_lower = a.strip().lower()
+            elapsed = time.time() - start_time
+            logger.info(f"[TIMING] Parsed command | command={command_lower} | elapsed={elapsed:.3f}s")
+
+            # Parse command
+            if command_lower in ["help", "h"]:
+                await self._show_help(interaction)
+            elif command_lower in ["my", "m"]:
+                await self._my_total(interaction)
+            elif command_lower in ["scoreboard", "sb", "board"]:
+                await self._scoreboard(interaction)
+            elif command_lower.startswith("history") or command_lower.startswith("hist"):
+                # Parse history command with optional number: "history 10" or "history"
+                parts = command_lower.split()
+                n = 5  # default
+                if len(parts) > 1:
+                    try:
+                        n = int(parts[1])
+                        if n < 1 or n > 50:
+                            n = 5
+                    except ValueError:
+                        n = 5
+                await self._history(interaction, n)
+            elif command_lower in ["undo", "u"]:
+                await self._undo(interaction)
+            elif command_lower in ["export", "e", "exp"]:
+                await self._export(interaction)
+            elif command_lower in ["info", "i"]:
+                await self._info(interaction)
+            else:
+                # Try to parse as amount (record command)
+                parsed_amount = parse_amount(a)
+                if parsed_amount is not None:
+                    await self._record(interaction, parsed_amount)
+                else:
+                    elapsed = time.time() - start_time
+                    logger.info(f"[TIMING] Invalid amount, sending error | elapsed={elapsed:.3f}s")
+                    await interaction.response.send_message(
+                        messages.INVALID_AMOUNT + "\n使用可能なコマンド: my, scoreboard, history, undo, export, info, help",
+                        ephemeral=True
+                    )
+                    elapsed = time.time() - start_time
+                    logger.info(f"[TIMING] Invalid amount message sent | elapsed={elapsed:.3f}s")
+            
+            elapsed = time.time() - start_time
+            logger.info(f"[TIMING] Command handler completed | elapsed={elapsed:.3f}s")
+        except Exception as e:
+            # Log the error
+            import traceback
+            elapsed = time.time() - start_time
+            logger.error(
+                "[TIMING] Error in pachi command",
+                error=str(e),
+                user_id=interaction.user.id,
+                guild_id=interaction.guild_id,
+                elapsed=elapsed,
+            )
+            traceback.print_exc()
+            
+            # Try to respond to the interaction if it hasn't been responded to yet
+            try:
+                elapsed = time.time() - start_time
+                logger.info(f"[TIMING] Attempting error response | response_done={interaction.response.is_done()} | elapsed={elapsed:.3f}s")
+                if not interaction.response.is_done():
+                    await interaction.response.send_message(
+                        f"エラーが発生しました: {str(e)}", ephemeral=True
+                    )
+                    elapsed = time.time() - start_time
+                    logger.info(f"[TIMING] Error response sent | elapsed={elapsed:.3f}s")
+                else:
+                    # If already responded, try to send a followup
+                    await interaction.followup.send(
+                        f"エラーが発生しました: {str(e)}", ephemeral=True
+                    )
+                    elapsed = time.time() - start_time
+                    logger.info(f"[TIMING] Error followup sent | elapsed={elapsed:.3f}s")
+            except Exception as response_error:
+                elapsed = time.time() - start_time
+                logger.error(
+                    "[TIMING] Failed to send error response",
+                    error=str(response_error),
+                    original_error=str(e),
+                    elapsed=elapsed,
                 )
 
     async def _show_help(self, interaction: discord.Interaction):
         """Show help message."""
+        start_time = time.time()
+        logger.info(f"[TIMING] _show_help called")
+        
         embed = discord.Embed(
             title=messages.HELP_TITLE,
             description=messages.HELP_DESCRIPTION,
@@ -147,28 +223,66 @@ class PachiCog(commands.Cog):
         embed.add_field(name="エクスポート", value=messages.HELP_EXPORT, inline=False)
         embed.add_field(name="情報", value=messages.HELP_INFO, inline=False)
 
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to send help message | elapsed={elapsed:.3f}s")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Help message sent | elapsed={elapsed:.3f}s")
 
     async def _record(self, interaction: discord.Interaction, parsed_amount: int):
         """Record a pachinko amount."""
+        start_time = time.time()
+        logger.info(f"[TIMING] _record called | amount={parsed_amount}")
+        
         if parsed_amount == 0:
+            elapsed = time.time() - start_time
+            logger.info(f"[TIMING] Zero amount, sending message | elapsed={elapsed:.3f}s")
             await interaction.response.send_message(
                 messages.ZERO_AMOUNT, ephemeral=True
             )
             return
 
+        # Defer immediately to avoid timeout
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to defer | elapsed={elapsed:.3f}s")
+        await interaction.response.defer()
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Deferred | elapsed={elapsed:.3f}s")
+
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
         display_name = interaction.user.display_name
 
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        
         # Get previous total for milestone check
-        previous_total = self.store.get_user_total(guild_id, user_id)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to get previous total | elapsed={elapsed:.3f}s")
+        previous_total = await loop.run_in_executor(
+            None, self.store.get_user_total, guild_id, user_id
+        )
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Got previous total={previous_total} | elapsed={elapsed:.3f}s")
 
         # Add entry
-        self.store.add_entry(guild_id, user_id, parsed_amount, display_name)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to add entry | elapsed={elapsed:.3f}s")
+        await loop.run_in_executor(
+            None, self.store.add_entry, guild_id, user_id, parsed_amount, display_name
+        )
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Entry added | elapsed={elapsed:.3f}s")
 
         # Get new total
-        new_total = self.store.get_user_total(guild_id, user_id)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to get new total | elapsed={elapsed:.3f}s")
+        new_total = await loop.run_in_executor(
+            None, self.store.get_user_total, guild_id, user_id
+        )
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Got new total={new_total} | elapsed={elapsed:.3f}s")
 
         # Format response
         sign, formatted_amount = messages.format_amount_with_sign(parsed_amount)
@@ -183,26 +297,62 @@ class PachiCog(commands.Cog):
         if milestone_msg:
             response += f"\n{milestone_msg}"
 
-        await interaction.response.send_message(response)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to send followup | elapsed={elapsed:.3f}s")
+        await interaction.followup.send(response)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Followup sent | elapsed={elapsed:.3f}s")
 
     async def _my_total(self, interaction: discord.Interaction):
         """Show user's current total."""
+        start_time = time.time()
+        logger.info(f"[TIMING] _my_total called")
+        
+        # Defer immediately to avoid timeout
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to defer | elapsed={elapsed:.3f}s")
+        await interaction.response.defer(ephemeral=True)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Deferred | elapsed={elapsed:.3f}s")
+        
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
-        total = self.store.get_user_total(guild_id, user_id)
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to get total | elapsed={elapsed:.3f}s")
+        total = await loop.run_in_executor(
+            None, self.store.get_user_total, guild_id, user_id
+        )
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Got total={total} | elapsed={elapsed:.3f}s")
 
         if total == 0:
             response = messages.MY_TOTAL_ZERO
         else:
             response = messages.MY_TOTAL.format(total=total)
 
-        await interaction.response.send_message(response, ephemeral=True)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to send followup | elapsed={elapsed:.3f}s")
+        await interaction.followup.send(response, ephemeral=True)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Followup sent | elapsed={elapsed:.3f}s")
 
     async def _scoreboard(self, interaction: discord.Interaction):
         """Show leaderboard."""
+        # Defer immediately to avoid timeout
+        await interaction.response.defer()
+        
         guild_id = str(interaction.guild_id)
-        leaderboard = self.store.get_leaderboard(guild_id, limit=10)
+        
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        leaderboard = await loop.run_in_executor(
+            None, self.store.get_leaderboard, guild_id, 10
+        )
 
         embed = discord.Embed(
             title=messages.SCOREBOARD_TITLE,
@@ -223,15 +373,25 @@ class PachiCog(commands.Cog):
 
             embed.description = "\n".join(leaderboard_text)
 
-        await interaction.response.send_message(embed=embed)
+        await interaction.followup.send(embed=embed)
 
     async def _history(self, interaction: discord.Interaction, n: int = 5):
         """Show user's entry history."""
+        # Defer immediately to avoid timeout
+        await interaction.response.defer(ephemeral=True)
+        
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
-        entries = self.store.get_entries(guild_id, user_id, last_n=n)
-        total = self.store.get_user_total(guild_id, user_id)
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        entries = await loop.run_in_executor(
+            None, self.store.get_entries, guild_id, user_id, n
+        )
+        total = await loop.run_in_executor(
+            None, self.store.get_user_total, guild_id, user_id
+        )
 
         if not entries:
             response = messages.HISTORY_EMPTY
@@ -256,21 +416,29 @@ class PachiCog(commands.Cog):
             response += "\n".join(entry_lines)
             response += f"\n{messages.HISTORY_TOTAL.format(total=total)}"
 
-        await interaction.response.send_message(response, ephemeral=True)
+        await interaction.followup.send(response, ephemeral=True)
 
     async def _undo(self, interaction: discord.Interaction):
         """Undo last entry."""
+        # Defer immediately to avoid timeout
+        await interaction.response.defer(ephemeral=True)
+        
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
-        new_total = self.store.undo_last(guild_id, user_id)
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        new_total = await loop.run_in_executor(
+            None, self.store.undo_last, guild_id, user_id
+        )
 
         if new_total is None:
             response = messages.UNDO_NO_ENTRIES
         else:
             response = messages.UNDO_DONE.format(total=new_total)
 
-        await interaction.response.send_message(response, ephemeral=True)
+        await interaction.followup.send(response, ephemeral=True)
 
     async def _reset(self, interaction: discord.Interaction, user: discord.Member = None):
         """Reset user's timeline (admin only)."""
@@ -297,14 +465,24 @@ class PachiCog(commands.Cog):
 
     async def _export(self, interaction: discord.Interaction):
         """Export user's timeline to DM."""
+        # Defer immediately to avoid timeout
+        await interaction.response.defer(ephemeral=True)
+        
         guild_id = str(interaction.guild_id)
         user_id = str(interaction.user.id)
 
-        entries = self.store.get_entries(guild_id, user_id, last_n=None)
-        total = self.store.get_user_total(guild_id, user_id)
+        # Run blocking file operations in thread pool
+        import asyncio
+        loop = asyncio.get_event_loop()
+        entries = await loop.run_in_executor(
+            None, self.store.get_entries, guild_id, user_id, None
+        )
+        total = await loop.run_in_executor(
+            None, self.store.get_user_total, guild_id, user_id
+        )
 
         if not entries:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 messages.EXPORT_EMPTY, ephemeral=True
             )
             return
@@ -324,16 +502,19 @@ class PachiCog(commands.Cog):
 
         try:
             await interaction.user.send(export_text)
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 messages.EXPORT_SENT, ephemeral=True
             )
         except discord.Forbidden:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 messages.EXPORT_ERROR, ephemeral=True
             )
 
     async def _info(self, interaction: discord.Interaction):
         """Show guild ID and channel ID for configuration."""
+        start_time = time.time()
+        logger.info(f"[TIMING] _info called")
+        
         guild_id = interaction.guild_id
         channel_id = interaction.channel_id
 
@@ -363,10 +544,14 @@ class PachiCog(commands.Cog):
             inline=False,
         )
 
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] About to send info message | elapsed={elapsed:.3f}s")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+        elapsed = time.time() - start_time
+        logger.info(f"[TIMING] Info message sent | elapsed={elapsed:.3f}s")
 
 
-async def setup(bot: discord.Client, store: JSONStore):
+async def setup(bot: commands.Bot, store: JSONStore):
     """
     Setup function for the cog.
 

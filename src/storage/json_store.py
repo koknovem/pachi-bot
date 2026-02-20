@@ -1,6 +1,7 @@
 """JSON-based storage for user pachinko timelines."""
 import json
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -24,15 +25,16 @@ class JSONStore:
         self.guilds_dir = data_dir / "guilds"
         self.guilds_dir.mkdir(parents=True, exist_ok=True)
         # Per-file locks: key is (guild_id, user_id)
-        self._locks: dict[Tuple[str, str], threading.Lock] = {}
+        # Use RLock (reentrant lock) to allow nested lock acquisition
+        self._locks: dict[Tuple[str, str], threading.RLock] = {}
         self._locks_lock = threading.Lock()
 
-    def _get_lock(self, guild_id: str, user_id: str) -> threading.Lock:
+    def _get_lock(self, guild_id: str, user_id: str) -> threading.RLock:
         """Get or create a lock for a specific user file."""
         key = (guild_id, user_id)
         with self._locks_lock:
             if key not in self._locks:
-                self._locks[key] = threading.Lock()
+                self._locks[key] = threading.RLock()
             return self._locks[key]
 
     def _get_user_file_path(self, guild_id: str, user_id: str) -> Path:
@@ -54,9 +56,20 @@ class JSONStore:
 
     def _save_user_data(self, guild_id: str, user_id: str, data: dict) -> None:
         """Save user data to file."""
+        start_time = time.time()
         file_path = self._get_user_file_path(guild_id, user_id)
+        print(f"[STORAGE] _save_user_data | file_path={file_path}")
+        
+        elapsed = time.time() - start_time
+        print(f"[STORAGE] About to open file for writing | elapsed={elapsed:.3f}s")
         with open(file_path, "w", encoding="utf-8") as f:
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] File opened, about to json.dump | elapsed={elapsed:.3f}s")
             json.dump(data, f, ensure_ascii=False, indent=2)
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] json.dump completed | elapsed={elapsed:.3f}s")
+        elapsed = time.time() - start_time
+        print(f"[STORAGE] File closed | elapsed={elapsed:.3f}s")
 
     def get_or_create_user_data(
         self, guild_id: str, user_id: str, display_name: str
@@ -107,9 +120,23 @@ class JSONStore:
         Returns:
             Updated user data dictionary
         """
+        start_time = time.time()
+        print(f"[STORAGE] add_entry started | guild_id={guild_id} | user_id={user_id} | amount={amount}")
+        
         lock = self._get_lock(guild_id, user_id)
+        elapsed = time.time() - start_time
+        print(f"[STORAGE] Got lock | elapsed={elapsed:.3f}s")
+        
         with lock:
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] Acquired lock | elapsed={elapsed:.3f}s")
+            
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] About to get_or_create_user_data | elapsed={elapsed:.3f}s")
             data = self.get_or_create_user_data(guild_id, user_id, display_name)
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] Got user data | elapsed={elapsed:.3f}s")
+            
             # Create entry with JST timestamp
             now_jst = datetime.now(JST)
             entry = {
@@ -119,7 +146,13 @@ class JSONStore:
             data["entries"].append(entry)
             data["total"] += amount
             data["display_name"] = display_name
+            
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] About to save user data | elapsed={elapsed:.3f}s")
             self._save_user_data(guild_id, user_id, data)
+            elapsed = time.time() - start_time
+            print(f"[STORAGE] Saved user data | elapsed={elapsed:.3f}s")
+            
             return data
 
     def get_user_total(self, guild_id: str, user_id: str) -> int:
